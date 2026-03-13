@@ -74,6 +74,7 @@
     "mapbox-gl": "^2.15.0"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.gisvn.vn/"
   }
 }

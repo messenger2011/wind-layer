@@ -63,6 +63,9 @@ export default class Particles extends Pass<ParticlesPassOptions> {
         u_particleSize: {
           value: 2.0,
         },
+        u_particleShape: {
+          value: 0.0,
+        },
         u_particlesRes: {
           value: 0,
         },
@@ -219,6 +222,12 @@ export default class Particles extends Pass<ParticlesPassOptions> {
 
       this.#mesh.program.setUniform('u_flip_y', rendererState.u_flip_y);
       this.#mesh.program.setUniform('u_gl_scale', rendererState.u_gl_scale);
+      if (rendererState.u_particle_size !== undefined) {
+        this.#mesh.program.setUniform('u_particleSize', rendererState.u_particle_size);
+      }
+      if (rendererState.u_particle_shape !== undefined) {
+        this.#mesh.program.setUniform('u_particleShape', rendererState.u_particle_shape);
+      }
 
       this.#mesh.updateMatrix();
       this.#mesh.worldMatrixNeedsUpdate = false;

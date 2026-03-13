@@ -44,6 +44,11 @@ export interface UserOptions {
     fadeOpacity?: number | any[];
     dropRate?: number | any[];
     dropRateBump?: number | any[];
+    particleSize?: number | any[];
+    /**
+     * 0 = circle (wind default), 1 = wave squiggle
+     */
+    particleShape?: number;
 
     /**
      * arrow space
@@ -189,6 +194,8 @@ export default class BaseLayer {
   #fadeOpacity: number;
   #dropRate: number;
   #dropRateBump: number;
+  #particleSize: number;
+  #particleShape: number;
   #space: number;
   #size: [number, number];
   #colorRange: Vector2;
@@ -490,6 +497,10 @@ export default class BaseLayer {
     this.#dropRateBump = dropRateBump;
   }
 
+  setParticleSize(particleSize: number) {
+    this.#particleSize = particleSize;
+  }
+
   /**
    * 设置 symbol 的间距
    * @param space
@@ -520,6 +531,8 @@ export default class BaseLayer {
         this.setSpeedFactor(createZoom(this.uid, zoom, 'speedFactor', this.options.styleSpec, clear));
         this.setDropRate(createZoom(this.uid, zoom, 'dropRate', this.options.styleSpec, clear));
         this.setDropRateBump(createZoom(this.uid, zoom, 'dropRateBump', this.options.styleSpec, clear));
+        this.setParticleSize(createZoom(this.uid, zoom, 'particleSize', this.options.styleSpec, clear));
+        this.#particleShape = this.options.styleSpec?.particleShape ?? 0;
       }
 
       if (this.options.renderType === RenderType.arrow) {
@@ -735,6 +748,8 @@ export default class BaseLayer {
           u_drop_rate: this.#dropRate,
           u_drop_rate_bump: this.#dropRateBump,
           u_speed_factor: this.#speedFactor,
+          u_particle_size: this.#particleSize ?? 2,
+          u_particle_shape: this.#particleShape ?? 0,
           u_flip_y: this.options.flipY,
           u_gl_scale: this.options.glScale?.(),
           u_zoomScale: this.options.zoomScale?.(),
@@ -762,6 +777,8 @@ export default class BaseLayer {
         u_drop_rate: this.#dropRate,
         u_drop_rate_bump: this.#dropRateBump,
         u_speed_factor: this.#speedFactor,
+        u_particle_size: this.#particleSize ?? 2,
+        u_particle_shape: this.#particleShape ?? 0,
         u_flip_y: this.options.flipY,
         u_gl_scale: this.options.glScale?.(),
         u_zoomScale: this.options.zoomScale?.(),

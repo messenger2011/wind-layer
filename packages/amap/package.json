@@ -72,6 +72,7 @@
     "wind-core": "workspace:*"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.gisvn.vn/"
   }
 }

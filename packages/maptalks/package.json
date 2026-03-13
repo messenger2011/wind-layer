@@ -1,6 +1,6 @@
 {
   "name": "@sakitam-gis/maptalks-wind",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "maptalks wind",
   "keywords": [
     "maptalks",
@@ -81,6 +81,7 @@
     "maptalks": "^1.0.0-rc.10"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.gisvn.vn/"
   }
 }

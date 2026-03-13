@@ -79,6 +79,7 @@
     "ol": "^5.0.3"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.gisvn.vn/"
   }
 }

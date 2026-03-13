@@ -12,6 +12,9 @@ uniform vec4 u_data_bbox;
 uniform float u_fade_t;
 uniform vec2 u_image_res;
 
+// 0 = circle (wind), 1 = wave squiggle
+uniform float u_particleShape;
+
 varying vec2 v_particle_pos;
 
 vec4 calcTexture(const vec2 puv) {
@@ -74,9 +77,37 @@ void main() {
 
     vec4 color = texture2D(u_colorRamp, ramp_pos);
 
-    float distance = length(2.0 * gl_PointCoord - 1.0);
-    if (distance > 1.0) {
-        discard;
+    if (u_particleShape > 0.5) {
+        // --- Windy-style dash: thin capsule oriented along wave direction ---
+        vec2 pc = gl_PointCoord - 0.5;
+
+        // Rotate to wave direction
+        float angle = atan(velocity.y, velocity.x);
+        float cosA = cos(angle);
+        float sinA = sin(angle);
+        float lx =  cosA * pc.x + sinA * pc.y;  // along wave
+        float ly = -sinA * pc.x + cosA * pc.y;  // perpendicular
+
+        // Capsule: segment from (-halfLen,0) to (halfLen,0) with given radius
+        float halfLen = 0.35;
+        float radius  = 0.10;
+
+        float cx = clamp(lx, -halfLen, halfLen);
+        float dist = length(vec2(lx - cx, ly));
+
+        if (dist > radius) {
+            discard;
+        }
+
+        // Fade alpha at both ends
+        float t = abs(lx) / (halfLen + radius);
+        color.a *= 1.0 - smoothstep(0.70, 1.0, t);
+    } else {
+        // --- Circle shape (default, for wind) ---
+        float distance = length(2.0 * gl_PointCoord - 1.0);
+        if (distance > 1.0) {
+            discard;
+        }
     }
 
     gl_FragColor = vec4(floor(255.0 * color * color.a) / 255.0);
