@@ -45,6 +45,8 @@ export default class ScreenPass extends Pass<ScreenPassOptions> {
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
       transparent: true,
+      depthTest: false,
+      depthWrite: false,
       blending: options.enableBlend ? BlendType.CustomBlending : BlendType.NoBlending,
       blendFunc: {
         src: this.renderer.gl.SRC_ALPHA,

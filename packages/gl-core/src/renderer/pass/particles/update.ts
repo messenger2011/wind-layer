@@ -63,6 +63,8 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
       includes: shaderLib,
       blending: BlendType.NoBlending,
       transparent: true,
+      depthTest: false,
+      depthWrite: false,
     });
 
     this.#geometry = new Geometry(renderer, {
@@ -201,7 +203,7 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
       const now = performance.now();
       const rawDt = this.#lastTime > 0 ? (now - this.#lastTime) / 1000 : 1 / 60;
       this.#lastTime = now;
-      const dt = Math.min(Math.max(rawDt, 0.005), 0.05) * 60.0;
+      const dt = Math.min(Math.max(rawDt, 0.005), 0.033) * 60.0;
       this.#mesh.program.setUniform('u_dt', dt);
       this.#mesh.program.setUniform(
         'u_image_res',

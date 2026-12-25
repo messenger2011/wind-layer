@@ -53,6 +53,8 @@ export default class ColorizePass extends Pass<ColorizePassOptions> {
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
       transparent: true,
+      depthTest: false,
+      depthWrite: false,
     });
 
     this.#geometry = new Geometry(renderer, {

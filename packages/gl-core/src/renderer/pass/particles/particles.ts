@@ -77,6 +77,8 @@ export default class Particles extends Pass<ParticlesPassOptions> {
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
       transparent: true,
+      depthTest: false,
+      depthWrite: false,
       blending: BlendType.CustomBlending,
       blendFunc: {
         src: this.renderer.gl.SRC_ALPHA,
