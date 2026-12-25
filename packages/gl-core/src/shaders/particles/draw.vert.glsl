@@ -48,7 +48,7 @@ void main() {
     }
 
     // Collapse quad if particle just respawned or jumped across wrap/viewport
-    if (currState.b < prevState.b || currState.b < 0.015 || segLen > max(res.x, res.y) * 0.12) {
+    if (currState.b < prevState.b || currState.b < 0.015 || segLen > max(res.x, res.y) * 0.04) {
         v_discard = 1.0;
         gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
         return;

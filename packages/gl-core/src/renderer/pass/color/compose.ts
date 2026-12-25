@@ -156,6 +156,11 @@ export default class ComposePass extends Pass<ComposePassOptions> {
               magFilter: this.renderer.gl.NEAREST,
             });
           }
+          // Invalidate cached texture unit binding so shared sources across multiple
+          // Layer/Renderer instances never skip gl.bindTexture and sample a stale float FBO.
+          if (texture.rendererState?.textureUnits) {
+            texture.rendererState.textureUnits.length = 0;
+          }
           mesh.program.setUniform(`u_image${index}`, texture);
           if (index === 0) {
             mesh.program.setUniform('u_tex_size', new Vector2(texture.width || 0, texture.height || 0));

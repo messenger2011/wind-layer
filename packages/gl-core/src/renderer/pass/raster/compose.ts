@@ -117,6 +117,11 @@ export default class ComposePass extends Pass<ComposePassOptions> {
         const mesh = tileMesh.getMesh();
 
         for (const [index, texture] of tile.textures) {
+          // Invalidate cached texture unit binding so shared sources across multiple
+          // Layer/Renderer instances never skip gl.bindTexture and sample a stale float FBO.
+          if (texture.rendererState?.textureUnits) {
+            texture.rendererState.textureUnits.length = 0;
+          }
           mesh.program.setUniform(`u_image${index}`, texture);
         }
 

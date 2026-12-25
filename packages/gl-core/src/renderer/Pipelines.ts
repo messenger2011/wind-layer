@@ -51,6 +51,7 @@ export default class Pipelines {
   prerender(rendererParams, rendererState) {
     const passes = this.#passes.filter((p) => p.enabled && p.prerender === true);
     if (passes.length > 0) {
+      this.renderer.resetState();
       const len = passes.length;
       for (let i = 0; i < len; i++) {
         const pass = passes[i];
@@ -63,6 +64,7 @@ export default class Pipelines {
   render(rendererParams, rendererState) {
     const passes = this.#passes.filter((p) => p.enabled && p.prerender !== true);
     if (passes.length > 0) {
+      this.renderer.resetState();
       const len = passes.length;
       for (let i = 0; i < len; i++) {
         const pass = passes[i];
