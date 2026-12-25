@@ -29,6 +29,7 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
   #initialize = true;
 
   #particleRes: number;
+  #lastTime = 0;
 
   constructor(id: string, renderer: Renderer, options: UpdatePassOptions = {} as UpdatePassOptions) {
     super(id, renderer, options);
@@ -53,6 +54,9 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
         },
         u_particles: {
           value: null,
+        },
+        u_dt: {
+          value: 1.0,
         },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
@@ -113,9 +117,12 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
 
     const particleState = new Float32Array(particleRes ** 2 * 4);
     const s = this.options.glScale;
-    for (let i = 0; i < particleState.length; i++) {
+    for (let i = 0; i < particleRes ** 2; i++) {
       // 不同地图初始化的实际投影位置是不同的，但是这里只能归一化到 0-1（gl），需要在着色器中反算
-      particleState[i] = Math.random() * s;
+      particleState[i * 4 + 0] = Math.random() * s;
+      particleState[i * 4 + 1] = Math.random() * s;
+      particleState[i * 4 + 2] = Math.random(); // staggered initial age [0, 1)
+      particleState[i * 4 + 3] = 0.7 + Math.random() * 0.6; // organic lifeRate
     }
 
     // @link https://webgl2fundamentals.org/webgl/lessons/webgl-data-textures.html
@@ -161,6 +168,7 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
     if (!this.#particleRes || this.#particleRes !== particleRes) {
       this.#particleRes = particleRes;
       this.initializeRenderTarget();
+      this.#initialize = true;
     }
 
     if (this.#next) {
@@ -190,6 +198,11 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
       });
 
       const fade = this.options.source?.getFadeTime?.() || 0;
+      const now = performance.now();
+      const rawDt = this.#lastTime > 0 ? (now - this.#lastTime) / 1000 : 1 / 60;
+      this.#lastTime = now;
+      const dt = Math.min(Math.max(rawDt, 0.005), 0.05) * 60.0;
+      this.#mesh.program.setUniform('u_dt', dt);
       this.#mesh.program.setUniform(
         'u_image_res',
         new Vector2(this.options.texture.width, this.options.texture.height),

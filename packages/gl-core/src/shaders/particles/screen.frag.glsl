@@ -8,7 +8,10 @@ varying vec2 vUv;
 
 void main() {
     vec4 color = texture2D(u_screen, vUv);
-    // floor() is intentional: ensures trail pixels die at the 1/255 quantization
-    // boundary instead of persisting forever (round() would keep them immortal).
-    gl_FragColor = vec4(floor(255.0 * color * u_opacity * u_fade) / 255.0);
+    float a = floor(255.0 * color.a * u_opacity * u_fade) / 255.0;
+    if (a <= 0.0) {
+        gl_FragColor = vec4(0.0);
+    } else {
+        gl_FragColor = vec4(color.rgb, a);
+    }
 }

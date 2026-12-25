@@ -36,6 +36,7 @@ export default class Particles extends Pass<ParticlesPassOptions> {
   #geometry: WithNull<Geometry>;
   #screenTexture: WithNull<RenderTarget>;
   #backgroundTexture: WithNull<RenderTarget>;
+  #skipFrames = 0;
 
   constructor(id: string, renderer: Renderer, options: ParticlesPassOptions = {} as ParticlesPassOptions) {
     super(id, renderer, options);
@@ -60,6 +61,9 @@ export default class Particles extends Pass<ParticlesPassOptions> {
         u_particles: {
           value: null,
         },
+        u_resolution: {
+          value: new Vector2(1, 1),
+        },
         u_particleSize: {
           value: 2.0,
         },
@@ -73,10 +77,12 @@ export default class Particles extends Pass<ParticlesPassOptions> {
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
       transparent: true,
-      blending: BlendType.NoBlending,
+      blending: BlendType.CustomBlending,
       blendFunc: {
-        src: this.renderer.gl.ONE,
+        src: this.renderer.gl.SRC_ALPHA,
         dst: this.renderer.gl.ONE_MINUS_SRC_ALPHA,
+        srcAlpha: this.renderer.gl.ONE,
+        dstAlpha: this.renderer.gl.ONE_MINUS_SRC_ALPHA,
       },
       blendEquation: {
         modeAlpha: this.renderer.gl.FUNC_ADD,
@@ -84,12 +90,12 @@ export default class Particles extends Pass<ParticlesPassOptions> {
       },
     });
 
-    const { particleIndices, particleReferences } = this.getParticleBuffer();
+    const { particleCorners, particleReferences } = this.getParticleBuffer();
 
     this.#geometry = new Geometry(renderer, {
-      a_index: {
-        size: 1,
-        data: particleIndices,
+      a_corner: {
+        size: 2,
+        data: particleCorners,
       },
       reference: {
         size: 2,
@@ -98,7 +104,7 @@ export default class Particles extends Pass<ParticlesPassOptions> {
     });
 
     this.#mesh = new Mesh(renderer, {
-      mode: renderer.gl.POINTS,
+      mode: renderer.gl.TRIANGLES,
       program: this.#program,
       geometry: this.#geometry,
     });
@@ -123,27 +129,47 @@ export default class Particles extends Pass<ParticlesPassOptions> {
     return this.#prerender && this.#screenTexture;
   }
 
+  setSkipFrames(frames: number) {
+    this.#skipFrames = Math.max(this.#skipFrames, frames);
+  }
+
   resetParticles() {
     this.#screenTexture?.clear();
     this.#backgroundTexture?.clear();
+    this.#skipFrames = Math.max(this.#skipFrames, 2);
   }
 
   getParticleBuffer() {
     const particleRes = Math.ceil(Math.sqrt(this.options.getParticleNumber()));
     this.particleStateResolution = particleRes;
     this.#privateNumParticles = particleRes * particleRes;
-    const indexCount = this.#privateNumParticles;
-    const particleIndices = new Float32Array(indexCount);
-    const particleReferences = new Float32Array(indexCount * 2);
+    const count = this.#privateNumParticles;
+    const vertexCount = count * 6;
+    const particleCorners = new Float32Array(vertexCount * 2);
+    const particleReferences = new Float32Array(vertexCount * 2);
 
-    for (let i = 0; i < indexCount; i++) {
-      const t = (i % particleRes) / particleRes;
-      const a = Math.trunc(i / particleRes) / particleRes;
-      particleReferences.set([t, a], 2 * i);
-      particleIndices[i] = i;
+    const corners = [
+      0, -1,
+      0, 1,
+      1, -1,
+      1, -1,
+      0, 1,
+      1, 1,
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const t = ((i % particleRes) + 0.5) / particleRes;
+      const a = (Math.trunc(i / particleRes) + 0.5) / particleRes;
+      const base = i * 12;
+      for (let v = 0; v < 6; v++) {
+        particleReferences[base + v * 2 + 0] = t;
+        particleReferences[base + v * 2 + 1] = a;
+        particleCorners[base + v * 2 + 0] = corners[v * 2 + 0];
+        particleCorners[base + v * 2 + 1] = corners[v * 2 + 1];
+      }
     }
 
-    return { particleIndices, particleReferences };
+    return { particleCorners, particleReferences };
   }
 
   /**
@@ -151,9 +177,12 @@ export default class Particles extends Pass<ParticlesPassOptions> {
    */
   initializeRenderTarget() {
     // @link https://webgl2fundamentals.org/webgl/lessons/webgl-data-textures.html
+    const dpr = Math.min(this.renderer.attributes?.dpr || 1, 2);
+    const width = Math.max(1, Math.round(this.renderer.width * dpr));
+    const height = Math.max(1, Math.round(this.renderer.height * dpr));
     const opt = {
-      width: this.renderer.width,
-      height: this.renderer.height,
+      width,
+      height,
       minFilter: this.renderer.gl.LINEAR,
       magFilter: this.renderer.gl.LINEAR,
       type: this.renderer.gl.UNSIGNED_BYTE,
@@ -184,12 +213,48 @@ export default class Particles extends Pass<ParticlesPassOptions> {
    * @param rendererState
    */
   render(rendererParams, rendererState) {
+    const dpr = Math.min(this.renderer.attributes?.dpr || 1, 2);
+    const targetW = Math.max(1, Math.round(this.renderer.width * dpr));
+    const targetH = Math.max(1, Math.round(this.renderer.height * dpr));
+    if (this.#screenTexture && (this.#screenTexture.width !== targetW || this.#screenTexture.height !== targetH)) {
+      this.#screenTexture.resize(targetW, targetH);
+      this.#backgroundTexture?.resize(targetW, targetH);
+      this.resetParticles();
+    }
+
+    const nextRes = Math.ceil(Math.sqrt(this.options.getParticleNumber()));
+    if (nextRes !== this.particleStateResolution && this.#program) {
+      const { particleCorners, particleReferences } = this.getParticleBuffer();
+      this.#geometry?.destroy();
+      this.#geometry = new Geometry(this.renderer, {
+        a_corner: { size: 2, data: particleCorners },
+        reference: { size: 2, data: particleReferences },
+      });
+      this.#mesh = new Mesh(this.renderer, {
+        mode: this.renderer.gl.TRIANGLES,
+        program: this.#program,
+        geometry: this.#geometry,
+      });
+      this.resetParticles();
+    }
+
+    if (this.#skipFrames > 0) {
+      this.#skipFrames--;
+      return;
+    }
+
+    let vpW = targetW;
+    let vpH = targetH;
     if (this.renderTarget) {
       this.renderTarget.bind();
-      this.renderer.setViewport(this.renderTarget.width, this.renderTarget.height);
+      vpW = this.renderTarget.width;
+      vpH = this.renderTarget.height;
+      this.renderer.setViewport(vpW, vpH);
     } else {
       const attr = this.renderer.attributes;
-      this.renderer.setViewport(this.renderer.width * attr.dpr, this.renderer.height * attr.dpr);
+      vpW = this.renderer.width * attr.dpr;
+      vpH = this.renderer.height * attr.dpr;
+      this.renderer.setViewport(vpW, vpH);
     }
     const { camera } = rendererParams.cameras;
 
@@ -200,6 +265,7 @@ export default class Particles extends Pass<ParticlesPassOptions> {
     }
 
     if (rendererState && this.#mesh) {
+      this.#mesh.program.setUniform('u_resolution', new Vector2(vpW, vpH));
       this.#mesh.program.setUniform(
         'u_image_res',
         new Vector2(this.options.texture.width, this.options.texture.height),

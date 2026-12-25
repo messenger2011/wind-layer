@@ -1,5 +1,5 @@
 import type { Renderer } from '@sakitam-gis/vis-engine';
-import { Program, RenderTarget } from '@sakitam-gis/vis-engine';
+import { Program, RenderTarget, Vector2 } from '@sakitam-gis/vis-engine';
 import Pass from '../base';
 import vert from '../../../shaders/common.vert.glsl';
 import frag from '../../../shaders/compose.frag.glsl';
@@ -52,6 +52,12 @@ export default class ParticlesComposePass extends Pass<ParticlesComposePassOptio
         },
         dataRange: {
           value: undefined,
+        },
+        u_tex_size: {
+          value: new Vector2(0, 0),
+        },
+        u_use_bicubic: {
+          value: true,
         },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
@@ -223,6 +229,10 @@ export default class ParticlesComposePass extends Pass<ParticlesComposePassOptio
             dataRange.push(...texture.userData.dataRange);
           }
           mesh.program.setUniform(`u_image${index}`, texture);
+          if (index === 0) {
+            mesh.program.setUniform('u_tex_size', new Vector2(texture.width || 0, texture.height || 0));
+            mesh.program.setUniform('u_use_bicubic', true);
+          }
         }
 
         if (dataRange.length > 0) {

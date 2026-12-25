@@ -15,6 +15,7 @@ uniform float opacity;
 varying vec2 vUv;
 
 #include <decodeFloat>
+#include <random>
 
 vec4 calcTexture(const vec2 puv) {
     vec4 color0 = texture2D(u_texture, puv);
@@ -36,38 +37,14 @@ float decodeValue(const vec2 vc) {
 #endif
 
 #if RENDER_TYPE == 1
-vec2 bilinear(const vec2 uv) {
-    vec2 px = 1.0 / u_image_res;
-    vec2 vc = (floor(uv * u_image_res)) * px;
-    vec2 f = fract(uv * u_image_res);
-    vec2 tl = decodeValue(vc);
-    vec2 tr = decodeValue(vc + vec2(px.x, 0));
-    vec2 bl = decodeValue(vc + vec2(0, px.y));
-    vec2 br = decodeValue(vc + px);
-    return mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y);
-}
-#else
-float bilinear(const vec2 uv) {
-    vec2 px = 1.0 / u_image_res;
-    vec2 vc = (floor(uv * u_image_res)) * px;
-    vec2 f = fract(uv * u_image_res);
-    float tl = decodeValue(vc);
-    float tr = decodeValue(vc + vec2(px.x, 0));
-    float bl = decodeValue(vc + vec2(0, px.y));
-    float br = decodeValue(vc + px);
-    return mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y);
-}
-#endif
-
-#if RENDER_TYPE == 1
 float getValue(const vec2 uv) {
-    vec2 rg = bilinear(uv);
+    vec2 rg = decodeValue(uv);
     return length(rg);
 }
 #else
 // float
 float getValue(const vec2 uv) {
-    return bilinear(uv);
+    return decodeValue(uv);
 }
 #endif
 
@@ -78,7 +55,7 @@ void main () {
     }
     float value = getValue(uv);
     float value_t = (value - colorRange.x) / (colorRange.y - colorRange.x);
-    vec2 ramp_pos = vec2(value_t, 0.5);
+    vec2 ramp_pos = vec2(clamp(value_t, 0.0005, 0.9995), 0.5);
 
     vec4 color = texture2D(colorRampTexture, ramp_pos);
 
@@ -89,7 +66,10 @@ void main () {
     }
 
     if (display) {
-        gl_FragColor = vec4(floor(255.0 * color * opacity) / 255.0);
+        float dither = (rand(gl_FragCoord.xy) - 0.5) / 255.0;
+        vec4 finalColor = color * opacity;
+        finalColor.rgb = clamp(finalColor.rgb + dither, 0.0, 1.0);
+        gl_FragColor = finalColor;
     } else {
         gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
     }

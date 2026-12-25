@@ -562,12 +562,14 @@ export default class BaseLayer {
     }
 
     if (data) {
+      const filter = this.#isRasterize ? this.renderer.gl.NEAREST : this.renderer.gl.LINEAR;
       this.#colorRampTexture = new DataTexture(this.renderer, {
         data,
         name: 'colorRampTexture',
-        magFilter: this.renderer.gl.NEAREST,
-        minFilter: this.renderer.gl.NEAREST,
-        width: 255,
+        magFilter: filter,
+        minFilter: filter,
+        premultiplyAlpha: false,
+        width: 1024,
         height: 1,
       });
     }
@@ -635,11 +637,15 @@ export default class BaseLayer {
         particlesPass.resetParticles();
       }
 
-      // Disable ALL particle passes during pan/zoom — avoids raw dots rendering
-      // directly on the canvas (which happened because ParticlesPass was left
-      // enabled in prerender=false mode while ScreenPass was disabled).
+      // Disable ALL particle passes during pan/zoom (including UpdatePass) so
+      // ping-pong buffers are not updated mid-gesture.
       this.renderPipeline.passes.forEach((pass) => {
-        if (pass.id === 'ParticlesTexturePass' || pass.id === 'ScreenPass' || pass.id === 'ParticlesPass') {
+        if (
+          pass.id === 'UpdatePass' ||
+          pass.id === 'ParticlesTexturePass' ||
+          pass.id === 'ScreenPass' ||
+          pass.id === 'ParticlesPass'
+        ) {
           pass.enabled = false;
         }
       });
@@ -649,14 +655,24 @@ export default class BaseLayer {
   moveEnd() {
     if (this.renderPipeline && this.options.renderType === RenderType.particles) {
       const updatePass = this.renderPipeline.getPass('UpdatePass');
+      const particlesPass = this.renderPipeline.getPass('ParticlesPass');
+
+      if (particlesPass) {
+        particlesPass.resetParticles();
+        particlesPass.setSkipFrames?.(2);
+      }
 
       if (updatePass) {
-        // updatePass.initializeRenderTarget();
         updatePass.setInitialize(true);
       }
 
       this.renderPipeline.passes.forEach((pass) => {
-        if (pass.id === 'ParticlesTexturePass' || pass.id === 'ScreenPass' || pass.id === 'ParticlesPass') {
+        if (
+          pass.id === 'UpdatePass' ||
+          pass.id === 'ParticlesTexturePass' ||
+          pass.id === 'ScreenPass' ||
+          pass.id === 'ParticlesPass'
+        ) {
           pass.enabled = true;
         }
 

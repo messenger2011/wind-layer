@@ -47,8 +47,10 @@ export default class ScreenPass extends Pass<ScreenPassOptions> {
       transparent: true,
       blending: options.enableBlend ? BlendType.CustomBlending : BlendType.NoBlending,
       blendFunc: {
-        src: this.renderer.gl.ONE,
+        src: this.renderer.gl.SRC_ALPHA,
         dst: this.renderer.gl.ONE_MINUS_SRC_ALPHA,
+        srcAlpha: this.renderer.gl.ONE,
+        dstAlpha: this.renderer.gl.ONE_MINUS_SRC_ALPHA,
       },
       blendEquation: {
         modeAlpha: this.renderer.gl.FUNC_ADD,

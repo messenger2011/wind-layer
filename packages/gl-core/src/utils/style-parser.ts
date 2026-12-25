@@ -118,7 +118,7 @@ export function createLinearGradient(
     const keys = interpolateColor.map((d) => parseFloat(d.key));
     const colorRange: [number, number] = [Math.min(...keys), Math.max(...keys)];
     const [min, max] = [range[0] || colorRange[0], range[1] || colorRange[1]];
-    const w = 256;
+    const w = 1024;
     const h = 1;
     canvas.width = w;
     canvas.height = h;

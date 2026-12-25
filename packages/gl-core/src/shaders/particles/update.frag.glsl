@@ -19,10 +19,17 @@ uniform float u_speed_factor;
 uniform bool u_initialize;
 uniform bool u_flip_y;
 uniform float u_gl_scale;
+uniform float u_dt;
 
 varying vec2 vUv;
 
 #include <random>
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
 
 vec4 calcTexture(const vec2 puv) {
     vec4 color0 = texture2D(u_texture, puv);
@@ -34,17 +41,6 @@ vec4 calcTexture(const vec2 puv) {
 vec2 decodeValue(const vec2 vc) {
     vec4 rgba = calcTexture(vc);
     return rgba.rg;
-}
-
-vec2 bilinear(const vec2 uv) {
-    vec2 px = 1.0 / u_image_res;
-    vec2 vc = (floor(uv * u_image_res)) * px;
-    vec2 f = fract(uv * u_image_res);
-    vec2 tl = decodeValue(vc);
-    vec2 tr = decodeValue(vc + vec2(px.x, 0));
-    vec2 bl = decodeValue(vc + vec2(0, px.y));
-    vec2 br = decodeValue(vc + px);
-    return mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y);
 }
 
 // 根据随机的位置计算在地图视图范围内的位置，我们要根据这些位置从数据纹理取值
@@ -62,7 +58,11 @@ bool containsXY(vec2 pos, vec4 bbox) {
     );
 }
 
-vec2 update(vec2 pos) {
+vec4 updateState(vec4 state) {
+    vec2 pos = state.xy;
+    float age = state.z;
+    float lifeRate = state.w > 0.1 ? state.w : 1.0;
+
     // 1. xy 必定在 bbox 内
     vec2 uv = (pos.xy - u_data_bbox.xy) / (u_data_bbox.zw - u_data_bbox.xy); // 0-1
 
@@ -70,16 +70,13 @@ vec2 update(vec2 pos) {
         uv = vec2(uv.x, 1.0 - uv.y);
     }
 
-    vec2 velocity = bilinear(uv);
+    vec2 velocity = decodeValue(uv);
 
     float speed = length(velocity);
 
-    // Minimum visual speed: ensures calm-area particles still move enough pixels
-    // per frame to form a visible directional trail.
-    // Only affects movement — draw.frag reads the raw tile data for colors,
-    // so the color display (blue=calm, green=strong) remains accurate.
+    // Minimum visual speed: ensures calm-area particles glide gently to form a directional trail.
     // TRUE zero-wind (speed < 0.001) is kept at zero to avoid phantom motion.
-    const float MIN_VISUAL_SPEED = 2.5; // m/s — tune lower (e.g. 1.5) for subtler boost
+    const float MIN_VISUAL_SPEED = 0.0;
     float visualSpeed = speed > 0.001 ? max(speed, MIN_VISUAL_SPEED) : 0.0;
     vec2 vv = speed > 0.001 ? velocity * (visualSpeed / speed) : velocity;
 
@@ -89,41 +86,47 @@ vec2 update(vec2 pos) {
         v = vec2(vv.x, vv.y);
     }
 
-    vec2 offset = v * 0.0001 * u_speed_factor * u_gl_scale;
+    // Zoom-invariant viewport-relative displacement normalized to 60fps via u_dt
+    float bboxSpan = max(u_bbox.z - u_bbox.x, 1e-6);
+    vec2 offset = v * 0.000095 * u_speed_factor * u_dt * bboxSpan;
 
     pos = pos + offset;
 
-    // a random seed to use for the particle drop
-    vec2 seed = (pos.xy + vUv) * u_rand_seed;
+    // Advance particle age (~80-140 frames at 60fps, slightly shorter in strong wind)
+    float ageStep = (0.009 + u_drop_rate + speed * u_drop_rate_bump * 0.15) * lifeRate * u_dt;
+    age += ageStep;
 
-    float drop_rate = u_drop_rate + speed * u_drop_rate_bump;
-    float drop = step(1.0 - drop_rate, rand(seed));
-
-    vec2 random_pos = vec2(rand(seed + 1.3), rand(seed + 2.1));
-
-    random_pos = randomPosToGlobePos(random_pos);
-
-    if (!containsXY(pos.xy, u_data_bbox) || !containsXY(pos.xy, u_bbox) || calcTexture(uv).a == 0.0) {
-        drop = 1.0;
+    if (age >= 1.0 || !containsXY(pos.xy, u_data_bbox) || !containsXY(pos.xy, u_bbox) || calcTexture(uv).a == 0.0) {
+        vec2 seedA = vUv * 4096.0 + vec2(u_rand_seed * 97.1, u_rand_seed * 53.7);
+        vec2 seedB = vUv * 4096.0 + vec2(u_rand_seed * 31.3, u_rand_seed * 89.9);
+        vec2 seedC = vUv * 4096.0 + vec2(u_rand_seed * 17.3, 11.7);
+        pos = randomPosToGlobePos(vec2(hash12(seedA), hash12(seedB)));
+        age = 0.0;
+        lifeRate = 0.7 + 0.6 * hash12(seedC);
     }
 
-    pos = mix(pos, random_pos, drop);
-
-    return pos;
+    return vec4(pos.xy, age, lifeRate);
 }
 
 void main() {
-    vec2 pos = texture2D(u_particles, vUv).xy;
+    vec4 state = texture2D(u_particles, vUv);
 
-    pos = update(pos);
-    // 初始化时为避免粒子随机位置接近，先执行 25 次迭代
     if (u_initialize) {
-        // Seed with particle's own UV index for uniform initial coverage across bbox
-        pos = randomPosToGlobePos(vec2(rand(vUv * u_rand_seed + 1.3), rand(vUv * u_rand_seed + 2.1)));
-        for (int i = 0; i < 25; i++) {
-            pos = update(pos);
+        vec2 seedA = vUv * 4096.0 + vec2(u_rand_seed * 73.1, 13.7);
+        vec2 seedB = vUv * 4096.0 + vec2(u_rand_seed * 41.9, 59.3);
+        vec2 seedC = vUv * 1024.0 + vec2(u_rand_seed * 19.7, 37.1);
+        vec2 seedD = vUv * 2048.0 + vec2(u_rand_seed * 29.3, 71.9);
+        state = vec4(
+            randomPosToGlobePos(vec2(hash12(seedA), hash12(seedB))),
+            hash12(seedC),
+            0.7 + 0.6 * hash12(seedD)
+        );
+        for (int i = 0; i < 5; i++) {
+            state = updateState(state);
         }
+    } else {
+        state = updateState(state);
     }
 
-    gl_FragColor = vec4(pos.xy, 0.0, 1.0);
+    gl_FragColor = state;
 }

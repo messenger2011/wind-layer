@@ -1,5 +1,5 @@
 import type { Renderer } from '@sakitam-gis/vis-engine';
-import { Program, RenderTarget, utils } from '@sakitam-gis/vis-engine';
+import { Program, RenderTarget, Vector2, utils } from '@sakitam-gis/vis-engine';
 import Pass from '../base';
 import vert from '../../../shaders/compose.vert.glsl';
 import frag from '../../../shaders/compose.frag.glsl';
@@ -45,6 +45,12 @@ export default class ComposePass extends Pass<ComposePassOptions> {
         },
         dataRange: {
           value: undefined,
+        },
+        u_tex_size: {
+          value: new Vector2(0, 0),
+        },
+        u_use_bicubic: {
+          value: true,
         },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
@@ -151,6 +157,10 @@ export default class ComposePass extends Pass<ComposePassOptions> {
             });
           }
           mesh.program.setUniform(`u_image${index}`, texture);
+          if (index === 0) {
+            mesh.program.setUniform('u_tex_size', new Vector2(texture.width || 0, texture.height || 0));
+            mesh.program.setUniform('u_use_bicubic', !this.options.isRasterize?.());
+          }
         }
 
         if (dataRange.length > 0) {
