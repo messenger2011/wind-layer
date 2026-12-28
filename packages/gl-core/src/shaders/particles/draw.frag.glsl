@@ -125,9 +125,9 @@ void main() {
         gl_FragColor = vec4(color.rgb, alpha);
     } else {
         // --- Soft Gaussian-like feather streamline (matching Windy soft glow) ---
-        float edgeAlpha = 1.0 - smoothstep(0.05, 1.0, abs(v_corner.y));
+        float edgeAlpha = 1.0 - smoothstep(0.28, 1.0, abs(v_corner.y));
         // Keep calm/light-wind areas softly visible (short, slow comets like Windy), brighten smoothly into strong wind
-        float speedAlpha = mix(0.65, 1.0, smoothstep(0.5, 15.0, value)) * smoothstep(0.02, 0.15, value);
+        float speedAlpha = mix(0.35, 1.0, smoothstep(0.5, 12.0, value)) * smoothstep(0.02, 0.15, value);
         float alpha = color.a * edgeAlpha * lifeAlpha * speedAlpha;
         gl_FragColor = vec4(color.rgb, alpha);
     }

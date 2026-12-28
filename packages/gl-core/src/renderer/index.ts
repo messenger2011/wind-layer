@@ -353,12 +353,20 @@ export default class BaseLayer {
       });
       this.renderPipeline?.addPass(composePass);
 
+      const getScaledParticleNumber = () => {
+        const canvas = this.renderer.gl.canvas as HTMLCanvasElement;
+        const cssW = canvas?.clientWidth || 1280;
+        const cssH = canvas?.clientHeight || 720;
+        const areaScale = Math.max(0.6, Math.min((cssW * cssH) / (1280 * 720), 2.5));
+        return Math.min(16384, Math.round(this.#numParticles * areaScale));
+      };
+
       const updatePass = new UpdatePass('UpdatePass', this.renderer, {
         bandType,
         source: this.source,
         texture: composePass.textures.current,
         textureNext: composePass.textures.next,
-        getParticleNumber: () => this.#numParticles,
+        getParticleNumber: getScaledParticleNumber,
         glScale: this.options.glScale?.() as number,
       });
       this.renderPipeline?.addPass(updatePass);
@@ -369,7 +377,7 @@ export default class BaseLayer {
         texture: composePass.textures.current,
         textureNext: composePass.textures.next,
         getParticles: () => updatePass.textures,
-        getParticleNumber: () => this.#numParticles,
+        getParticleNumber: getScaledParticleNumber,
         maskPass: this.#maskPass,
       });
 

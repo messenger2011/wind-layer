@@ -299,7 +299,11 @@ export default class Particles extends Pass<ParticlesPassOptions> {
       this.#mesh.program.setUniform('u_flip_y', rendererState.u_flip_y);
       this.#mesh.program.setUniform('u_gl_scale', rendererState.u_gl_scale);
       if (rendererState.u_particle_size !== undefined) {
-        this.#mesh.program.setUniform('u_particleSize', rendererState.u_particle_size);
+        const canvas = this.renderer.gl.canvas as HTMLCanvasElement;
+        const cssW = canvas?.clientWidth || this.renderer.width || 1;
+        const canvasW = canvas?.width || this.renderer.width || 1;
+        const pixelRatio = Math.max(1, Math.min(canvasW / cssW, 3));
+        this.#mesh.program.setUniform('u_particleSize', rendererState.u_particle_size * pixelRatio);
       }
       if (rendererState.u_particle_shape !== undefined) {
         this.#mesh.program.setUniform('u_particleShape', rendererState.u_particle_shape);
