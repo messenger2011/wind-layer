@@ -70,6 +70,9 @@ let linkEl;
  * @param path
  */
 export function resolveURL(path: string): string {
+  if (path.startsWith('pmtiles://')) {
+    return `pmtiles://${resolveURL(path.slice('pmtiles://'.length))}`;
+  }
   if (!linkEl) linkEl = document.createElement('a');
   linkEl.href = path;
   return linkEl.href;

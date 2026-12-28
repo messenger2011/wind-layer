@@ -1,4 +1,5 @@
 import { parse } from 'exifr/dist/lite.esm';
+import { PMTiles } from 'pmtiles';
 import RequestScheduler from './RequestScheduler';
 import { arrayBufferToImageBitmap, getReferrer, isWorker, warnOnce, parseMetedata, isImageBitmap } from './util';
 import { decode, toRGBA8 } from './UPNG';
@@ -59,6 +60,62 @@ export class AJAXError extends Error {
 }
 
 const isFileURL = (url) => /^file:/.test(url) || (/^file:/.test(getReferrer()) && !/^\w+:/.test(url));
+
+const pmtilesCache = new Map<string, PMTiles>();
+const PMTILES_CACHE_LIMIT = 150;
+
+function getPMTiles(archiveUrl: string): PMTiles {
+  let instance = pmtilesCache.get(archiveUrl);
+  if (instance) {
+    // Refresh LRU order
+    pmtilesCache.delete(archiveUrl);
+    pmtilesCache.set(archiveUrl, instance);
+    return instance;
+  }
+  if (pmtilesCache.size >= PMTILES_CACHE_LIMIT) {
+    const oldestKey = pmtilesCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      pmtilesCache.delete(oldestKey);
+    }
+  }
+  instance = new PMTiles(archiveUrl);
+  pmtilesCache.set(archiveUrl, instance);
+  return instance;
+}
+
+function makePMTilesRequest(requestParameters: RequestParameters, callback: ResponseCallback<any>): Cancelable {
+  const m = requestParameters.url.match(/^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/);
+  if (!m) {
+    callback(new Error(`Invalid PMTiles URL: ${requestParameters.url}`));
+    return { cancel: () => {} };
+  }
+  const [, archiveUrl, zStr, xStr, yStr] = m;
+  const controller = new AbortController();
+  let aborted = false;
+
+  getPMTiles(archiveUrl)
+    .getZxy(Number(zStr), Number(xStr), Number(yStr), controller.signal)
+    .then((res) => {
+      if (aborted) return;
+      if (!res?.data) {
+        callback(new AJAXError(404, 'Not Found', requestParameters.url, new Blob()));
+        return;
+      }
+      callback(null, res.data);
+    })
+    .catch((err) => {
+      if (!aborted) {
+        callback(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+
+  return {
+    cancel: () => {
+      aborted = true;
+      controller.abort();
+    },
+  };
+}
 
 function makeFetchRequest(requestParameters: RequestParameters, callback: ResponseCallback<any>): Cancelable {
   const controller = new AbortController();
@@ -190,6 +247,9 @@ export const makeRequest = function (
   requestParameters: RequestParameters,
   callback: ResponseCallback<any>,
 ): Cancelable {
+  if (requestParameters.url && requestParameters.url.startsWith('pmtiles://')) {
+    return makePMTilesRequest(requestParameters, callback);
+  }
   // We're trying to use the Fetch API if possible. However, in some situations we can't use it:
   // - IE11 doesn't support it at all. In this case, we dispatch the request to the main thread so
   //   that we can get an accruate referrer header.
