@@ -41,6 +41,9 @@ export default class ScreenPass extends Pass<ScreenPassOptions> {
         u_screen: {
           value: null,
         },
+        u_is_blit: {
+          value: 0.0,
+        },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
@@ -103,6 +106,7 @@ export default class ScreenPass extends Pass<ScreenPassOptions> {
     if (rendererState && this.#mesh) {
       const camera = rendererParams.cameras.planeCamera;
       this.#mesh.program.setUniform('u_fade', 1);
+      this.#mesh.program.setUniform('u_is_blit', this.prerender ? 0.0 : 1.0);
       this.#mesh.program.setUniform('u_opacity', this.prerender ? rendererState.fadeOpacity : rendererState.opacity);
       this.#mesh.program.setUniform(
         'u_screen',

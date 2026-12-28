@@ -1,0 +1,69 @@
+{
+  "name": "@sakitam-gis/ol-wind",
+  "version": "2.0.0",
+  "description": "OpenLayers 10 WebGL wind/weather layer",
+  "keywords": [
+    "openlayers",
+    "ol",
+    "weather",
+    "wind",
+    "webgl",
+    "map",
+    "vis",
+    "gis"
+  ],
+  "author": "sakitam-fdd <smilefdd@gmail.com>",
+  "license": "MIT",
+  "main": "dist/ol-wind.js",
+  "module": "dist/ol-wind.esm.js",
+  "unpkg": "dist/ol-wind.js",
+  "commonjs": "dist/ol-wind.cjs.js",
+  "namespace": "olWind",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "package.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "node": {
+        "import": {
+          "production": "./dist/ol-wind.esm.js",
+          "development": "./dist/ol-wind.esm.js",
+          "default": "./dist/ol-wind.esm.js"
+        },
+        "require": {
+          "production": "./dist/ol-wind.cjs.js",
+          "development": "./dist/ol-wind.cjs.js",
+          "default": "./dist/ol-wind.cjs.js"
+        }
+      },
+      "import": "./dist/ol-wind.esm.js",
+      "require": "./dist/ol-wind.cjs.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "private": false,
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.gisvn.vn/"
+  },
+  "scripts": {
+    "clean": "rimraf dist",
+    "dev": "cross-env NODE_ENV=development rollup -wm -c rollup.config.ts --configPlugin esbuild",
+    "build": "rollup --c rollup.config.ts --configPlugin esbuild",
+    "build:minify": "cross-env MINIFY=true rollup --c rollup.config.ts --configPlugin esbuild"
+  },
+  "dependencies": {
+    "@sakitam-gis/vis-engine": "^1.5.3",
+    "wind-gl-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "ol": ">=10.0.0"
+  }
+}

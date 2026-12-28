@@ -252,6 +252,10 @@ export default class BaseLayer {
     this.update = this.update.bind(this);
     this.onTileLoaded = this.onTileLoaded.bind(this);
 
+    if (this.options.renderType === RenderType.particles) {
+      (this.source as any).__particleLayerCount = ((this.source as any).__particleLayerCount || 0) + 1;
+    }
+
     this.source.prepare(this.renderer, this.dispatcher, {
       renderFrom: this.options.renderFrom ?? RenderFrom.r,
     });
@@ -687,7 +691,9 @@ export default class BaseLayer {
    * 更新视野内的瓦片
    */
   update() {
-    const tiles = this.options.getViewTiles(this.source, this.options.renderType);
+    const effectiveRenderType =
+      (this.source as any).__particleLayerCount > 0 ? RenderType.particles : this.options.renderType;
+    const tiles = this.options.getViewTiles(this.source, effectiveRenderType);
     if (Array.isArray(this.source.sourceCache)) {
       this.source.sourceCache.forEach((s) => {
         s?.update(tiles);
@@ -826,6 +832,9 @@ export default class BaseLayer {
       this.renderPipeline = null;
     }
     if (this.source) {
+      if (this.options.renderType === RenderType.particles && (this.source as any).__particleLayerCount > 0) {
+        (this.source as any).__particleLayerCount -= 1;
+      }
       if (Array.isArray(this.source.sourceCache)) {
         this.source.sourceCache.forEach((s) => {
           s.off('update', this.update);

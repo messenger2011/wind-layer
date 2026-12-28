@@ -73,6 +73,12 @@ export default class Particles extends Pass<ParticlesPassOptions> {
         u_particlesRes: {
           value: 0,
         },
+        u_cycle_phase: {
+          value: 0.0,
+        },
+        u_blocks_count: {
+          value: 8.0,
+        },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
       includes: shaderLib,
@@ -282,6 +288,8 @@ export default class Particles extends Pass<ParticlesPassOptions> {
       this.#mesh.program.setUniform('u_particles', particleTextures.currentParticles);
       this.#mesh.program.setUniform('u_particles_next', particleTextures.nextParticles);
       this.#mesh.program.setUniform('u_particlesRes', this.#privateNumParticles);
+      this.#mesh.program.setUniform('u_cycle_phase', rendererState.sharedState?.u_cycle_phase ?? 0.0);
+      this.#mesh.program.setUniform('u_blocks_count', 8.0);
 
       const sharedState = rendererState.sharedState;
 

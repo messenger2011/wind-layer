@@ -11,9 +11,12 @@ uniform mat4 projectionMatrix;
 uniform sampler2D u_particles;
 uniform sampler2D u_particles_next;
 
+uniform vec4 u_bbox;
 uniform float u_particleSize;
 uniform float u_particleShape;
 uniform float u_particlesRes;
+uniform float u_cycle_phase;
+uniform float u_blocks_count;
 
 varying vec2 v_particle_pos;
 varying float v_age;
@@ -24,14 +27,26 @@ void main() {
     vec4 currState = texture2D(u_particles, reference);
     vec4 prevState = texture2D(u_particles_next, reference);
 
-    v_particle_pos = currState.rg;
-    v_age = currState.b;
+    vec2 currWorld = mix(u_bbox.xy, u_bbox.zw, currState.xy);
+    vec2 prevWorld = mix(u_bbox.xy, u_bbox.zw, prevState.xy);
+
+    v_particle_pos = currWorld;
+    float blocks = max(u_blocks_count, 1.0);
+    v_age = fract(u_cycle_phase - (currState.w / blocks));
     v_corner = a_corner;
     v_discard = 0.0;
 
+    // Discard if either state is invalid/just reset or wrapped across screen boundary
+    if (currState.z < 0.5 || prevState.z < 0.5 ||
+        abs(currState.x - prevState.x) > 0.2 || abs(currState.y - prevState.y) > 0.2) {
+        v_discard = 1.0;
+        gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+        return;
+    }
+
     mat4 mvp = projectionMatrix * modelViewMatrix;
-    vec4 currClip = mvp * vec4(currState.rg, 0.0, 1.0);
-    vec4 prevClip = mvp * vec4(prevState.rg, 0.0, 1.0);
+    vec4 currClip = mvp * vec4(currWorld, 0.0, 1.0);
+    vec4 prevClip = mvp * vec4(prevWorld, 0.0, 1.0);
 
     vec2 res = max(u_resolution, vec2(1.0));
     vec2 currPx = (currClip.xy / currClip.w) * 0.5 * res;
@@ -39,7 +54,6 @@ void main() {
     float segLen = length(currPx - prevPx);
 
     if (u_particleShape > 0.5) {
-        // Wave dash capsule centered at currPos
         v_corner = vec2(a_corner.x * 2.0 - 1.0, a_corner.y);
         float halfSize = max(u_particleSize * 0.5, 2.0);
         vec2 offsetClip = (v_corner * halfSize / (0.5 * res)) * currClip.w;
@@ -47,8 +61,7 @@ void main() {
         return;
     }
 
-    // Collapse quad if particle just respawned or jumped across wrap/viewport
-    if (currState.b < prevState.b || currState.b < 0.015 || segLen > max(res.x, res.y) * 0.04) {
+    if (segLen > max(res.x, res.y) * 0.06) {
         v_discard = 1.0;
         gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
         return;
@@ -59,10 +72,10 @@ void main() {
     float halfWidth = max(u_particleSize * 0.5, 0.9);
 
     vec4 baseClip = mix(prevClip, currClip, a_corner.x);
-    vec2 capExtend = dir * (a_corner.x > 0.5 ? 0.5 : -0.5) * halfWidth;
+    float capLen = max(halfWidth * 0.5, 0.7);
+    vec2 capExtend = dir * (a_corner.x > 0.5 ? capLen : -capLen);
     vec2 screenOffset = normal * (a_corner.y * halfWidth) + capExtend;
     vec2 offsetClip = (screenOffset / (0.5 * res)) * baseClip.w;
 
     gl_Position = vec4(baseClip.xy + offsetClip, baseClip.z, baseClip.w);
 }
-

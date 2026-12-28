@@ -30,6 +30,15 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
 
   #particleRes: number;
   #lastTime = 0;
+  #prevBbox: [number, number, number, number] | null = null;
+  #frameTick = 0;
+  static readonly BLOCKS = 8;
+  static readonly FRAMES_PER_BLOCK = 14;
+
+  get cyclePhase(): number {
+    const total = UpdatePass.BLOCKS * UpdatePass.FRAMES_PER_BLOCK;
+    return (this.#frameTick % total) / total;
+  }
 
   constructor(id: string, renderer: Renderer, options: UpdatePassOptions = {} as UpdatePassOptions) {
     super(id, renderer, options);
@@ -57,6 +66,18 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
         },
         u_dt: {
           value: 1.0,
+        },
+        u_prev_bbox: {
+          value: [0, 0, 1, 1],
+        },
+        u_reset_block: {
+          value: -1.0,
+        },
+        u_blocks_count: {
+          value: UpdatePass.BLOCKS,
+        },
+        u_particle_shape: {
+          value: 0.0,
         },
       },
       defines: [`RENDER_TYPE ${this.options.bandType}`, `LITTLE_ENDIAN ${littleEndian}`],
@@ -118,13 +139,14 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
     const particleRes = this.#getParticleRes();
 
     const particleState = new Float32Array(particleRes ** 2 * 4);
-    const s = this.options.glScale;
     for (let i = 0; i < particleRes ** 2; i++) {
-      // 不同地图初始化的实际投影位置是不同的，但是这里只能归一化到 0-1（gl），需要在着色器中反算
-      particleState[i * 4 + 0] = Math.random() * s;
-      particleState[i * 4 + 1] = Math.random() * s;
-      particleState[i * 4 + 2] = Math.random(); // staggered initial age [0, 1)
-      particleState[i * 4 + 3] = 0.7 + Math.random() * 0.6; // organic lifeRate
+      const row = Math.trunc(i / particleRes);
+      const blockIdx = Math.floor((row / particleRes) * UpdatePass.BLOCKS);
+      // Screen-space normalized [0, 1] x [0, 1]
+      particleState[i * 4 + 0] = Math.random();
+      particleState[i * 4 + 1] = Math.random();
+      particleState[i * 4 + 2] = 0.0; // skip first frame jump
+      particleState[i * 4 + 3] = blockIdx;
     }
 
     // @link https://webgl2fundamentals.org/webgl/lessons/webgl-data-textures.html
@@ -204,6 +226,14 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
       const rawDt = this.#lastTime > 0 ? (now - this.#lastTime) / 1000 : 1 / 60;
       this.#lastTime = now;
       const dt = Math.min(Math.max(rawDt, 0.005), 0.033) * 60.0;
+      this.#frameTick++;
+      const resetBlock =
+        this.#frameTick % UpdatePass.FRAMES_PER_BLOCK === 0
+          ? Math.floor(this.#frameTick / UpdatePass.FRAMES_PER_BLOCK) % UpdatePass.BLOCKS
+          : -1.0;
+      const extent = rendererState.extent;
+      const prevBbox = this.#prevBbox ?? [extent[0], extent[1], extent[2], extent[3]];
+
       this.#mesh.program.setUniform('u_dt', dt);
       this.#mesh.program.setUniform(
         'u_image_res',
@@ -212,9 +242,18 @@ export default class UpdatePass extends Pass<UpdatePassOptions> {
       this.#mesh.program.setUniform('u_fade_t', fade);
       this.#mesh.program.setUniform('u_rand_seed', Math.random());
       this.#mesh.program.setUniform('u_particles', this.#current?.texture);
-      this.#mesh.program.setUniform('u_bbox', rendererState.extent);
+      this.#mesh.program.setUniform('u_bbox', extent);
+      this.#mesh.program.setUniform('u_prev_bbox', prevBbox);
+      this.#mesh.program.setUniform('u_reset_block', resetBlock);
+      this.#mesh.program.setUniform('u_blocks_count', UpdatePass.BLOCKS);
+      this.#mesh.program.setUniform('u_particle_shape', rendererState.u_particle_shape ?? 0.0);
       this.#mesh.program.setUniform('u_initialize', this.#initialize);
       this.#mesh.program.setUniform('u_data_bbox', rendererState.sharedState.u_data_bbox);
+
+      if (rendererState.sharedState) {
+        rendererState.sharedState.u_cycle_phase = this.cyclePhase;
+      }
+      this.#prevBbox = [extent[0], extent[1], extent[2], extent[3]];
 
       this.#mesh.updateMatrix();
       this.#mesh.worldMatrixNeedsUpdate = false;

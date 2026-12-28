@@ -73,41 +73,61 @@ void main() {
 
     vec4 color = texture2D(u_colorRamp, ramp_pos);
 
-    // Smooth birth and fade-out envelope
-    float lifeAlpha = smoothstep(0.0, 0.18, v_age) * smoothstep(1.0, 0.72, v_age);
+    // Windy gl-particles.js deterministic alphaLUT envelope
+    float lifeAlpha = 1.0;
+    if (u_particleShape > 0.5) {
+        if (v_age < 0.70) {
+            lifeAlpha = pow(v_age / 0.70, 1.2);
+        } else {
+            lifeAlpha = pow(max(1.0 - v_age, 0.0) / 0.30, 1.4);
+        }
+    } else {
+        if (v_age < 0.20) {
+            lifeAlpha = pow(v_age / 0.20, 0.9);
+        } else if (v_age >= 0.70) {
+            lifeAlpha = pow(max(1.0 - v_age, 0.0) / 0.30, 0.8);
+        }
+    }
 
     if (u_particleShape > 0.5) {
-        // --- Windy-style dash: thin capsule oriented along wave direction ---
-        vec2 pc = v_corner * 0.5;
+        // --- Windy-style wave crest: soft bar PERPENDICULAR to wave travel direction ---
+        if (value < 3.0) {
+            discard;
+        }
+        vec2 pc = v_corner * 0.5; // [-0.5, 0.5]
 
-        // Rotate to wave direction
+        // Rotate local frame so `along` points in wave travel direction and `perp` along the crest
         float angle = atan(velocity.y, velocity.x);
         float cosA = cos(angle);
         float sinA = sin(angle);
-        float lx =  cosA * pc.x + sinA * pc.y;  // along wave
-        float ly = -sinA * pc.x + cosA * pc.y;  // perpendicular
+        float along =  cosA * pc.x + sinA * pc.y;
+        float perp  = -sinA * pc.x + cosA * pc.y;
 
-        // Capsule: segment from (-halfLen,0) to (halfLen,0) with given radius
-        float halfLen = 0.35;
-        float radius  = 0.10;
+        // Slight forward bow along crest (parabolic arc)
+        float curvedAlong = along - 0.25 * perp * perp;
 
-        float cx = clamp(lx, -halfLen, halfLen);
-        float dist = length(vec2(lx - cx, ly));
+        float halfCrestLen = 0.34;
+        float halfThick    = 0.10;
 
-        if (dist > radius) {
+        float cPerp = clamp(perp, -halfCrestLen, halfCrestLen);
+        float dist = length(vec2(perp - cPerp, curvedAlong));
+        if (dist > halfThick) {
             discard;
         }
 
-        // Fade alpha at both ends
-        float t = abs(lx) / (halfLen + radius);
-        float capAlpha = 1.0 - smoothstep(0.70, 1.0, t);
-        float alpha = color.a * capAlpha * lifeAlpha;
+        // Soft Gaussian-like cross-section + tapered crest ends
+        float crossAlpha = 1.0 - smoothstep(0.02, halfThick, dist);
+        float endT = abs(perp) / (halfCrestLen + halfThick);
+        float endAlpha = 1.0 - smoothstep(0.55, 1.0, endT);
+        // Smooth visibility ramp with wave height (0.3m -> 1.5m)
+        float heightAlpha = smoothstep(3.0, 15.0, value);
+        float alpha = color.a * crossAlpha * endAlpha * lifeAlpha * heightAlpha;
         gl_FragColor = vec4(color.rgb, alpha);
     } else {
         // --- Soft Gaussian-like feather streamline (matching Windy soft glow) ---
-        float edgeAlpha = 1.0 - smoothstep(0.15, 1.0, abs(v_corner.y));
-        // Hide truly calm areas (< 0.8 m/s), ramp smoothly into strong wind
-        float speedAlpha = smoothstep(0.8, 10.0, value);
+        float edgeAlpha = 1.0 - smoothstep(0.05, 1.0, abs(v_corner.y));
+        // Keep calm/light-wind areas softly visible (short, slow comets like Windy), brighten smoothly into strong wind
+        float speedAlpha = mix(0.65, 1.0, smoothstep(0.5, 15.0, value)) * smoothstep(0.02, 0.15, value);
         float alpha = color.a * edgeAlpha * lifeAlpha * speedAlpha;
         gl_FragColor = vec4(color.rgb, alpha);
     }
